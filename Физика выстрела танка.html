@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Физика выстрела танка</title>
+<meta name="claude:search" content="Школьный проект о физике в компьютерных играх на примере танкового шутера. Интерактивный 3D-полигон в сумерках: танк стреляет, снаряд летит по параболе, наклонная бронеплита показывает закон косинуса, два снаряда сравнивают кинетическую энергию. Панель с формулами, ползунками и подстановкой чисел, кинематографичные переходы между главами.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Golos+Text:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<style>
+/* VOICE occasion: a school science-fair project that should feel like a short film
+   IDEA a proving-ground training film: dusk range, letterboxed shots, field-manual side panel
+   PICTURE live 3D range: tank, shell arc, turntable armour plate, two shells racing
+   COLOUR olive-black ground, sand ink, tracer red for the shot, steel blue for formulas
+   TYPE Russo One (stencilled military display) + Golos Text
+   LAYOUT laptop: stage left, 430px manual right; phone: sticky stage on top, manual below */
+:root{color-scheme:dark;--bg:#12150f;--pan:#181c13;--pan2:#21271a;--ink:#efe7d2;--mute:#b6ae96;--line:rgba(239,231,210,.15);--red:#ff5a3c;--steel:#8ec5e0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 "Golos Text",system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 430px;height:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--steel);outline-offset:2px}
+@media(max-width:900px){html,body{height:auto}#app{grid-template-columns:minmax(0,1fr);height:auto}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#stage{position:relative;overflow:hidden;background:#0b0d09}
+#view{position:absolute;inset:0}
+#view canvas{display:block;width:100%;height:100%}
+.ov{position:absolute;pointer-events:none}
+.vig{inset:0;z-index:2;background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(0,0,0,.58))}
+.grain{inset:-120px;z-index:2;opacity:.07;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:gr .8s steps(5) infinite}
+@keyframes gr{0%{transform:translate(0,0)}20%{transform:translate(-40px,25px)}40%{transform:translate(30px,-40px)}60%{transform:translate(-20px,-15px)}80%{transform:translate(40px,35px)}}
+.bar{left:0;right:0;height:9%;background:#000;z-index:3;transition:transform .9s cubic-bezier(.7,0,.2,1)}
+.bar.t{top:0;transform:translateY(-101%)}
+.bar.b{bottom:0;transform:translateY(101%)}
+#stage.cine .bar{transform:none}
+#hud{left:16px;top:14px;z-index:4;font:600 14px/1.4 "Golos Text",sans-serif;background:rgba(10,12,8,.66);padding:6px 11px;border-radius:6px;font-variant-numeric:tabular-nums;transition:top .9s cubic-bezier(.7,0,.2,1);max-width:calc(100% - 32px)}
+#hud:empty{display:none}
+#stage.cine #hud{top:calc(9% + 10px)}
+#card{left:clamp(16px,4vw,48px);bottom:calc(9% + 66px);z-index:4;opacity:0}
+#card small{display:block;color:var(--mute);font-size:15px}
+#card strong{display:block;font:400 clamp(30px,4.4vw,54px)/1.05 "Russo One",sans-serif;text-shadow:0 2px 24px rgba(0,0,0,.6)}
+#card.on{animation:cardIn 2.7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cardIn{0%{opacity:0;transform:translateX(-46px);filter:blur(10px)}18%{opacity:1;transform:none;filter:none}78%{opacity:1;transform:none}100%{opacity:0;transform:translateX(24px);filter:blur(4px)}}
+#stamp{left:0;right:0;top:40%;z-index:4;text-align:center;font:400 clamp(38px,7.5vw,88px)/1 "Russo One",sans-serif;opacity:0;text-shadow:0 4px 30px rgba(0,0,0,.7)}
+#stamp.on{animation:st 2.3s cubic-bezier(.2,.8,.2,1) both}
+#stamp.hit,#stamp.pen{color:var(--red)}
+#stamp.miss,#stamp.ric{color:var(--steel)}
+#stamp.non{color:var(--ink)}
+@keyframes st{0%{opacity:0;transform:scale(1.6)}12%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(.96)}}
+#loader{inset:0;z-index:5;display:grid;place-items:center;text-align:center;padding:24px;background:#0b0d09;color:var(--mute);font-size:15px;transition:opacity 1.2s}
+#loader.gone{opacity:0}
+#chap{position:absolute;left:0;right:0;bottom:10px;z-index:6;display:flex;gap:6px;justify-content:center;padding:0 12px;overflow-x:auto;scrollbar-width:none}
+#chap button{flex:none;font:600 14px "Golos Text",sans-serif;background:rgba(10,12,8,.72);border:1px solid var(--line);border-radius:999px;padding:0 15px;min-height:40px;transition:background .3s,color .3s}
+#chap button:hover{border-color:var(--ink)}
+#chap button[aria-current=true]{background:var(--ink);color:#12150f}
+@media(max-width:900px){#stage{position:sticky;top:0;z-index:5;height:46svh;min-height:300px}#chap{justify-content:flex-start}#card{bottom:calc(9% + 58px)}}
+</style>
+<section id="stage" aria-label="3D-полигон">
+  <div id="view"></div>
+  <div class="ov vig"></div>
+  <div class="ov grain"></div>
+  <div class="ov bar t"></div>
+  <div class="ov bar b"></div>
+  <div id="hud" class="ov"></div>
+  <div id="card" class="ov"><small>Пролог</small><strong>Физика выстрела</strong></div>
+  <div id="stamp" class="ov"></div>
+  <div id="loader" class="ov">Собираем полигон: загружаем 3D-движок…</div>
+  <nav id="chap" aria-label="Главы"></nav>
+</section>
+
+<style>
+#panel{overflow-y:auto;background:var(--pan);border-left:1px solid var(--line)}
+.ch{display:none;padding:28px clamp(16px,3vw,30px) 44px}
+.ch.on{display:block;animation:chIn .75s cubic-bezier(.2,.8,.2,1)}
+@keyframes chIn{from{opacity:0;transform:translateY(18px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+h1,h2{font:400 clamp(30px,3.1vw,40px)/1.06 "Russo One",sans-serif;letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+h1{font-size:clamp(34px,3.5vw,46px)}
+h3{font:700 17px/1.3 "Golos Text",sans-serif;margin:24px 0 8px}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 12px;padding-left:1.25em}
+li{margin-bottom:6px}
+.mute{color:var(--mute);font-size:14px}
+.f{background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:4px 12px;margin:12px 0;overflow-x:auto;overflow-y:hidden}
+.f .katex-display{margin:.6em 0}
+.f.live{border-color:rgba(142,197,224,.5);color:#dff0f8}
+.ctl{display:grid;gap:2px;margin:10px 0}
+.ctl label{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+.ctl output{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--red) var(--p,50%),rgba(239,231,210,.18) var(--p,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--ink);border:4px solid var(--red);margin-top:-8px}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:rgba(239,231,210,.18)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--red)}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--ink);border:4px solid var(--red)}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.btn{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--pan2);font-weight:600;font-size:15px;transition:transform .15s,background .2s}
+.btn:hover{border-color:var(--ink)}
+.btn:active{transform:scale(.97)}
+.btn.fire{background:var(--red);border-color:var(--red);color:#1d0c06}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;font-size:14px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);color:#12150f}
+.res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.res div{background:var(--pan2);border-radius:8px;padding:8px 11px}
+.res b{display:block;font:400 21px/1.25 "Russo One",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.res span{font-size:13px;color:var(--mute)}
+.res .g b{color:var(--red)}
+.res .fm b{color:var(--steel)}
+.verdict{font:400 21px/1.25 "Russo One",sans-serif;margin:10px 0;min-height:1.3em}
+.verdict.hit{color:var(--red)}
+.verdict.miss{color:var(--steel)}
+.code{background:#0e110b;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;margin:8px 0 12px}
+.fig{position:relative;height:210px;margin:12px 0;background:var(--pan2);border-radius:10px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:13px "Golos Text",sans-serif;fill:var(--mute)}
+.eb{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) max-content;gap:4px 10px;align-items:center;margin:12px 0;font-size:14px}
+.eb i{display:block;height:12px;border-radius:2px;background:rgba(239,231,210,.35)}
+.eb i.me{background:var(--red)}
+.eb i.half{background:var(--steel)}
+.eb span:nth-child(3n){font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.mech{display:grid;gap:8px;margin:12px 0}
+.mech>div{background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:10px 13px}
+.mech b{display:block;font-size:16px}
+.mech small{color:var(--mute);font-size:13px}
+.mech .ft{overflow-x:auto;padding:4px 0}
+@media(max-width:900px){#panel{border-left:0;border-top:1px solid var(--line)}}
+</style>
+<aside id="panel">
+
+<div class="ch on" data-i="0">
+  <h1>Физика выстрела в «Мире танков»</h1>
+  <p>Компьютер считает каждый выстрел в игре по формулам из школьного учебника, причём 60 раз в секунду. Этот 3D-полигон показывает, как это работает.</p>
+  <ul>
+    <li><b>Баллистика.</b> Снаряд летит по параболе, как тело, брошенное под углом к горизонту.</li>
+    <li><b>Броня под углом.</b> Наклон плиты увеличивает её толщину по закону косинуса.</li>
+    <li><b>Энергия.</b> Быстрый снаряд бьёт сильнее тяжёлого, потому что E = mv²/2.</li>
+  </ul>
+  <div class="btns"><button class="btn fire" type="button" data-go="1">Начать: баллистика</button></div>
+  <p class="mute">Главы переключаются вкладками внизу сцены или стрелками ← → на клавиатуре. Модели танков и числа в симуляции учебные, их нет в файлах игры.</p>
+</div>
+
+<div class="ch" data-i="1">
+  <h2>Снаряд летит по параболе</h2>
+  <p>Игра не знает траекторию заранее. Ей известны скорость вылета v₀, угол ствола α и ускорение свободного падения g, а дальше работают формулы движения тела, брошенного под углом к горизонту.</p>
+  <div class="f" data-tex="x=v_0\cos\alpha\cdot t\qquad y=v_0\sin\alpha\cdot t-\dfrac{gt^2}{2}"></div>
+  <div class="f" data-tex="L=\dfrac{v_0^2\sin2\alpha}{g}\qquad H=\dfrac{v_0^2\sin^2\alpha}{2g}\qquad T=\dfrac{2v_0\sin\alpha}{g}"></div>
+  <div class="ctl"><label for="r-a">Угол ствола α <output id="o-a"></output></label><input id="r-a" type="range" min="5" max="75" step="0.1" value="30"></div>
+  <div class="ctl"><label for="r-v">Скорость вылета v₀ <output id="o-v"></output></label><input id="r-v" type="range" min="60" max="160" step="1" value="110"></div>
+  <div class="ctl"><label for="r-D">Расстояние до цели D <output id="o-D"></output></label><input id="r-D" type="range" min="300" max="1800" step="10" value="1000"></div>
+  <div class="btns"><button class="btn fire" id="bFire1" type="button">Огонь</button><button class="btn" id="bAim" type="button">Рассчитать угол и выстрелить</button></div>
+  <div class="f live" id="subL"></div>
+  <div class="res">
+    <div class="fm"><span>Дальность по формуле</span><b id="rL">—</b></div>
+    <div class="g"><span>Дальность в игре</span><b id="rG">—</b></div>
+    <div><span>Цель D</span><b id="rD">—</b></div>
+    <div><span>Игра минус формула</span><b id="rDiff">—</b></div>
+    <div><span>Высота H</span><b id="rH">—</b></div>
+    <div><span>Время полёта T</span><b id="rT">—</b></div>
+  </div>
+  <p class="verdict" id="v1" aria-live="polite"></p>
+  <h3>Угол для попадания</h3>
+  <p>Из формулы дальности можно найти угол: при L = D получаем sin 2α = gD / v₀².</p>
+  <div class="f live" id="subA"></div>
+  <h3>Как это считает игра</h3>
+  <p>Каждый кадр скорость и координаты немного меняются:</p>
+  <pre class="code">vy = vy − g·Δt
+x  = x + vx·Δt
+y  = y + vy·Δt</pre>
+  <p>Скорость vy каждый кадр уменьшается на одно и то же число g·Δt, то есть образует арифметическую прогрессию. Из маленьких шагов складывается почти точная парабола. Попробуйте шаг 1/5 с: снаряд движется рывками и промахивается, хотя формула верна.</p>
+  <div class="chips" role="group" aria-label="Шаг расчёта">
+    <button class="chip" type="button" data-dt="60" aria-pressed="true">Δt = 1/60 с</button>
+    <button class="chip" type="button" data-dt="30" aria-pressed="false">1/30 с</button>
+    <button class="chip" type="button" data-dt="5" aria-pressed="false">1/5 с</button>
+  </div>
+  <p class="mute" style="margin-top:14px">Скорости уменьшены, чтобы дуга помещалась в кадр: настоящие танковые снаряды летят со скоростью 700–1000 м/с. Сопротивление воздуха в модели не учитываем, как и в школьной формуле.</p>
+</div>
+
+<div class="ch" data-i="2">
+  <h2>Наклон делает броню толще</h2>
+  <p>Через наклонную плиту снаряд идёт не по кратчайшему пути d, а наискосок. Путь внутри плиты — гипотенуза прямоугольного треугольника, а толщина d — катет, прилежащий к углу θ. На сцене это красный и голубой отрезки.</p>
+  <div class="f" data-tex="\cos\theta=\dfrac{d}{d_{\text{эф}}}\quad\Rightarrow\quad d_{\text{эф}}=\dfrac{d}{\cos\theta}"></div>
+  <div class="ctl"><label for="r-th">Угол попадания θ <output id="o-th"></output></label><input id="r-th" type="range" min="0" max="85" step="1" value="45"></div>
+  <div class="ctl"><label for="r-d">Толщина плиты d <output id="o-d"></output></label><input id="r-d" type="range" min="40" max="200" step="5" value="100"></div>
+  <div class="ctl"><label for="r-P">Пробитие снаряда <output id="o-P"></output></label><input id="r-P" type="range" min="60" max="320" step="5" value="175"></div>
+  <label class="chk"><input type="checkbox" id="cNorm"> Нормализация бронебойного снаряда (угол −5°)</label>
+  <div class="btns"><button class="btn fire" id="bFire2" type="button">Огонь по плите</button></div>
+  <div class="f live" id="subD"></div>
+  <p class="verdict" id="v2" aria-live="polite"></p>
+  <div class="fig"><svg id="armSvg" role="img" aria-label="График: во сколько раз броня толще при разных углах"></svg></div>
+  <h3>Правила игры</h3>
+  <ul>
+    <li>Если угол больше 70°, бронебойный и подкалиберный снаряды рикошетят, и толщина уже не важна.</li>
+    <li>Бронебойный снаряд при ударе «доворачивается» к перпендикуляру на 5°, подкалиберный на 2°. Это нормализация.</li>
+    <li>При 60° броня становится вдвое толще, потому что cos 60° = ½. Это легко проверить на калькуляторе.</li>
+  </ul>
+  <p class="mute">Толщина плиты в сцене увеличена в 8 раз, чтобы треугольник было видно.</p>
+</div>
+
+<div class="ch" data-i="3">
+  <h2>Скорость важнее массы</h2>
+  <p>Сила удара снаряда определяется его кинетической энергией. Скорость входит в формулу в квадрате, поэтому вдвое более быстрый снаряд несёт вчетверо больше энергии.</p>
+  <div class="f" data-tex="E=\dfrac{mv^2}{2}"></div>
+  <div class="ctl"><label for="r-m">Масса снаряда m <output id="o-m"></output></label><input id="r-m" type="range" min="1" max="20" step="0.5" value="8"></div>
+  <div class="ctl"><label for="r-ve">Скорость v <output id="o-ve"></output></label><input id="r-ve" type="range" min="200" max="1200" step="10" value="800"></div>
+  <div class="chips" role="group" aria-label="Типы снарядов">
+    <button class="chip" type="button" data-m="8" data-v="800">Бронебойный</button>
+    <button class="chip" type="button" data-m="4" data-v="1100">Подкалиберный</button>
+    <button class="chip" type="button" data-m="15" data-v="550">Фугасный</button>
+  </div>
+  <p class="mute" style="margin:6px 0 0">Массы и скорости снарядов примерные.</p>
+  <div class="btns"><button class="btn" id="bHalf" type="button">Скорость ÷ 2</button><button class="btn fire" id="bDbl" type="button">Скорость × 2</button></div>
+  <div class="f live" id="subE"></div>
+  <div class="eb" id="eBars"></div>
+  <p class="mute">Шкала логарифмическая: каждое деление в 10 раз больше предыдущего.</p>
+  <p id="eCmp"></p>
+  <p>В 3D-сцене рядом летят два одинаковых снаряда: красный со скоростью v, голубой со скоростью v/2. Энергия у голубого в 4 раза меньше.</p>
+  <p class="mute">В самой игре пробитие и урон заданы готовыми числами в характеристиках снаряда. Энергия объясняет, откуда эти числа: у быстрого подкалиберного снаряда пробитие выше, потому что энергия приходится на маленькую площадь.</p>
+</div>
+
+<div class="ch" data-i="4">
+  <h2>Что показать судьям</h2>
+  <p>Каждой механике игры соответствует школьная формула. Компьютер просто считает их очень быстро.</p>
+  <div class="mech">
+    <div><b>Полёт снаряда</b><div class="ft" data-inline data-tex="y=v_0\sin\alpha\cdot t-\tfrac{gt^2}{2}"></div><small>Физика: движение тела, брошенного под углом к горизонту, 9–10 класс</small></div>
+    <div><b>Покадровый расчёт</b><div class="ft" data-inline data-tex="v_{n+1}=v_n-g\Delta t"></div><small>Алгебра: арифметическая прогрессия, 9 класс</small></div>
+    <div><b>Броня под углом</b><div class="ft" data-inline data-tex="d_{\text{эф}}=\dfrac{d}{\cos\theta}"></div><small>Геометрия: косинус острого угла прямоугольного треугольника, 8 класс</small></div>
+    <div><b>Сила удара</b><div class="ft" data-inline data-tex="E=\dfrac{mv^2}{2}"></div><small>Физика: кинетическая энергия, 7–9 класс</small></div>
+  </div>
+  <h3>План выступления на 3 минуты</h3>
+  <ol>
+    <li>Выстрелите и спросите судей, куда упадёт снаряд.</li>
+    <li>Нажмите «Рассчитать угол и выстрелить»: формула даёт угол, снаряд попадает в цель.</li>
+    <li>Поставьте шаг 1/5 с: снаряд промахивается. Так видно, что игра считает формулу по кадрам.</li>
+    <li>Поверните плиту на 60°: 100 мм превращаются в 200, потому что cos 60° = ½.</li>
+    <li>Удвойте скорость снаряда: энергия вырастает в 4 раза.</li>
+  </ol>
+  <h3>Где игра упрощает</h3>
+  <ul>
+    <li>В нашей модели нет сопротивления воздуха, поэтому траектория — идеальная парабола. Настоящий снаряд тормозит в воздухе и падает круче.</li>
+    <li>Пробитие и урон в игре — готовые числа из таблиц, а не расчёт энергии.</li>
+    <li>Пробитие в игре ещё и случайно меняется в пределах ±25 %, чтобы бой был менее предсказуемым.</li>
+  </ul>
+  <div class="btns"><button class="btn" type="button" data-go="1">Вернуться к выстрелу</button></div>
+</div>
+
+</aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const G=9.8,rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI;
+const S={ch:0,a:30,v:110,D:1000,dt:1/60,th:45,d:100,P:175,norm:false,m:8,ve:800};
+const NF={};
+const nf=(x,n=0)=>(NF[n]||(NF[n]=new Intl.NumberFormat('ru-RU',{minimumFractionDigits:n,maximumFractionDigits:n}))).format(x);
+const tn=s=>String(s).replace(/[\u00a0\u202f]/g,'\\,').replace(/,/g,'{,}');
+const emit=(n,d)=>document.dispatchEvent(new CustomEvent(n,{detail:d}));
+function tex(el,s){if(!el)return;if(window.katex){try{katex.render(s,el,{throwOnError:false,displayMode:!el.hasAttribute('data-inline')});return}catch(e){}}el.textContent=s}
+function ball(){const a=rad(S.a);return{L:S.v**2*Math.sin(2*a)/G,H:(S.v*Math.sin(a))**2/(2*G),T:2*S.v*Math.sin(a)/G}}
+function sim(){const a=rad(S.a),dt=S.dt;let x=0,y=0,vx=S.v*Math.cos(a),vy=S.v*Math.sin(a);for(let i=0;i<1e6;i++){const px=x,py=y;vy-=G*dt;x+=vx*dt;y+=vy*dt;if(vy<0&&y<=0)return px+(x-px)*py/(py-y)}return x}
+function armor(){if(S.th>70)return{ric:true};const t=S.norm?Math.max(0,S.th-5):S.th;const eff=S.d/Math.cos(rad(t));return{ric:false,t,eff,pen:S.P>=eff}}
+const energy=()=>S.m*S.ve**2/2;
+window.APP={S,G,nf,ball,sim,armor,energy};
+
+const titles=['Физика выстрела','Баллистика','Броня под углом','Энергия снаряда','Итоги для судей'];
+const names=['Пролог','Баллистика','Броня','Энергия','Итоги'];
+$('#chap').innerHTML=names.map((n,i)=>`<button type="button" data-go="${i}" aria-current="${i===0}">${n}</button>`).join('');
+$$('[data-tex]').forEach(el=>tex(el,el.dataset.tex));
+
+const ctl=[['a',v=>nf(v,1)+'°'],['v',v=>nf(v)+' м/с'],['D',v=>nf(v)+' м'],['th',v=>nf(v)+'°'],['d',v=>nf(v)+' мм'],['P',v=>nf(v)+' мм'],['m',v=>nf(v,1)+' кг'],['ve',v=>nf(v)+' м/с']];
+for(const [k] of ctl){const el=$('#r-'+k);el.addEventListener('input',()=>{S[k]=+el.value;sync()})}
+let wait1=false;
+function sync(){
+  for(const [k,f] of ctl){const el=$('#r-'+k);if(+el.value!==S[k])el.value=S[k];el.style.setProperty('--p',(S[k]-el.min)/(el.max-el.min)*100+'%');$('#o-'+k).textContent=f(S[k])}
+  wait1=false;render();emit('app:params');
+}
+const fmtE=E=>E>=1e6?nf(E/1e6,2)+' МДж':E>=1e3?nf(E/1e3)+' кДж':nf(E)+' Дж';
+function render(){
+  const b=ball();
+  tex($('#subL'),`L=\\dfrac{${tn(nf(S.v))}^2\\cdot\\sin ${tn(nf(2*S.a,1))}^\\circ}{9{,}8}=${tn(nf(b.L))}\\ \\text{м}`);
+  $('#rL').textContent=nf(b.L)+' м';$('#rH').textContent=nf(b.H)+' м';$('#rT').textContent=nf(b.T,1)+' с';$('#rD').textContent=nf(S.D)+' м';
+  $('#rG').textContent='—';$('#rDiff').textContent='—';const v1=$('#v1');v1.textContent='';v1.className='verdict';
+  const q=G*S.D/S.v**2;
+  tex($('#subA'),q<=1?`\\alpha=\\tfrac12\\arcsin\\dfrac{gD}{v_0^2}=\\tfrac12\\arcsin\\dfrac{9{,}8\\cdot ${tn(nf(S.D))}}{${tn(nf(S.v))}^2}=${tn(nf(deg(Math.asin(q))/2,1))}^\\circ`:`\\dfrac{gD}{v_0^2}=${tn(nf(q,2))}>1:\\ \\text{не долетит, нужно }v_0\\ge\\sqrt{gD}=${tn(nf(Math.sqrt(G*S.D)))}\\ \\text{м/с}`);
+  $('#bAim').disabled=q>1;
+  const r=armor();
+  tex($('#subD'),r.ric?`\\theta=${tn(nf(S.th))}^\\circ>70^\\circ\\ \\Rightarrow\\ \\text{рикошет}`:`d_{\\text{эф}}=\\dfrac{${tn(nf(S.d))}}{\\cos ${tn(nf(r.t))}^\\circ}=${tn(nf(r.eff))}\\ \\text{мм}`);
+  const v2=$('#v2');
+  if(r.ric){v2.textContent='Расчёт: рикошет, угол больше 70°';v2.className='verdict miss'}
+  else if(r.pen){v2.textContent=`Расчёт: пробьёт, ${nf(S.P)} ≥ ${nf(r.eff)} мм`;v2.className='verdict hit'}
+  else{v2.textContent=`Расчёт: не пробьёт, ${nf(S.P)} < ${nf(r.eff)} мм`;v2.className='verdict'}
+  drawArm();
+  const E=energy();
+  tex($('#subE'),`E=\\dfrac{${tn(nf(S.m,1))}\\cdot ${tn(nf(S.ve))}^2}{2}=${tn(nf(E))}\\ \\text{Дж}\\approx ${tn(nf(E/1e6,2))}\\ \\text{МДж}`);
+  const refs=[['Пистолетная пуля',.008*350**2/2,''],['Автомобиль 1,5 т, 90 км/ч',1500*25**2/2,''],['Грузовик 10 т, 60 км/ч',10000*(60/3.6)**2/2,''],['Снаряд при v/2',E/4,'half'],['Ваш снаряд',E,'me']];
+  const w=E=>Math.max(2,Math.min(100,(Math.log10(E)-2)/5.5*100));
+  $('#eBars').innerHTML=refs.map(([n,e,c])=>`<span>${n}</span><span><i class="${c}" style="width:${w(e).toFixed(1)}%"></i></span><span>${fmtE(e)}</span>`).join('');
+  $('#eCmp').textContent=`Снаряд несёт в ${nf(E/(1500*25**2/2),1)} раза больше энергии, чем легковой автомобиль на скорости 90 км/ч.`;
+}
+const svg=$('#armSvg');
+function drawArm(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const m={l:46,r:14,t:14,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const x=t=>m.l+t/85*iw,y=k=>m.t+ih-(Math.min(k,6)-1)/5*ih;
+  let path='';for(let t=0;t<=80;t+=1)path+=(t?'L':'M')+x(t).toFixed(1)+','+y(1/Math.cos(rad(t))).toFixed(1);
+  const yt=[1,2,3,4,5,6].map(k=>`<line x1="${m.l}" x2="${W-m.r}" y1="${y(k)}" y2="${y(k)}" stroke="rgba(239,231,210,.1)"/><text x="${m.l-8}" y="${y(k)+4}" text-anchor="end">×${k}</text>`).join('');
+  const xt=(W<420?[0,30,60]:[0,20,40,60,70]).map(t=>`<text x="${x(t)}" y="${H-10}" text-anchor="middle">${t}°</text>`).join('');
+  const th=S.th,k=1/Math.cos(rad(Math.min(th,80))),px=x(th),py=th>70?y(6):y(k);
+  svg.innerHTML=`<rect x="${x(70)}" y="${m.t}" width="${x(85)-x(70)}" height="${ih}" fill="rgba(142,197,224,.16)"/><text x="${(x(70)+x(85))/2}" y="${m.t+ih/2}" text-anchor="middle" style="fill:#8ec5e0" transform="rotate(-90 ${(x(70)+x(85))/2} ${m.t+ih/2})">рикошет</text>${yt}${xt}<path d="${path}" fill="none" stroke="#ff5a3c" stroke-width="3"/><line x1="${px}" x2="${px}" y1="${m.t}" y2="${m.t+ih}" stroke="rgba(239,231,210,.35)" stroke-dasharray="3 4"/><circle cx="${px}" cy="${py}" r="7" fill="#efe7d2" stroke="#ff5a3c" stroke-width="3"/>`;
+}
+const roArm=new ResizeObserver(drawArm);roArm.observe(svg);
+
+function go(i){
+  if(i<0||i>4)return;const same=i===S.ch;S.ch=i;
+  $$('#chap button').forEach((b,j)=>b.setAttribute('aria-current',String(j===i)));
+  $$('.ch').forEach(c=>c.classList.toggle('on',+c.dataset.i===i));
+  $('#panel').scrollTop=0;
+  if(!same){card(i);emit('app:chapter',i);if(i===2)requestAnimationFrame(drawArm)}
+}
+function card(i){const c=$('#card');c.querySelector('small').textContent=i?'Глава '+i:'Пролог';c.querySelector('strong').textContent=titles[i];c.classList.remove('on');void c.offsetWidth;c.classList.add('on')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(+b.dataset.go)});
+addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select'))return;if(e.key==='ArrowRight')go(Math.min(4,S.ch+1));if(e.key==='ArrowLeft')go(Math.max(0,S.ch-1))});
+
+function landed(x){
+  $('#rG').textContent=nf(x)+' м';$('#rDiff').textContent=(x-ball().L>=0?'+':'−')+nf(Math.abs(x-ball().L),1)+' м';
+  const diff=x-S.D,hit=Math.abs(diff)<=4,v=$('#v1');
+  v.textContent=hit?`Попадание! Игра: ${nf(x)} м, цель: ${nf(S.D)} м`:(diff<0?'Недолёт ':'Перелёт ')+nf(Math.abs(diff))+' м';
+  v.className='verdict '+(hit?'hit':'miss');
+}
+function fire1(){$('#rG').textContent='летит…';$('#v1').textContent='';if(window.__3d){wait1=true;emit('app:fire1')}else landed(sim())}
+document.addEventListener('app:landed',e=>{if(!wait1)return;wait1=false;landed(e.detail.x)});
+$('#bFire1').addEventListener('click',fire1);
+$('#bAim').addEventListener('click',()=>{const q=G*S.D/S.v**2;if(q>1)return;S.a=deg(Math.asin(q))/2;sync();fire1()});
+$$('[data-dt]').forEach(b=>b.addEventListener('click',()=>{S.dt=1/+b.dataset.dt;$$('[data-dt]').forEach(c=>c.setAttribute('aria-pressed',String(c===b)));sync()}));
+$('#bFire2').addEventListener('click',()=>emit('app:fire2'));
+$('#cNorm').addEventListener('change',e=>{S.norm=e.target.checked;sync()});
+$$('[data-m]').forEach(b=>b.addEventListener('click',()=>{S.m=+b.dataset.m;S.ve=+b.dataset.v;sync()}));
+$('#bDbl').addEventListener('click',()=>{S.ve=Math.min(1200,S.ve*2);sync()});
+$('#bHalf').addEventListener('click',()=>{S.ve=Math.max(200,Math.round(S.ve/20)*10);sync()});
+
+sync();card(0);
+setTimeout(()=>{if(!window.__3d)$('#loader').textContent='3D-сцена не загрузилась: нужен интернет и браузер с WebGL. Формулы и расчёты на панели работают.'},15000);
+}
+</script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {Line2} from 'three/addons/lines/Line2.js';
+import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
+import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
+
+try{init()}catch(err){console.error(err);const l=document.getElementById('loader');if(l)l.textContent='3D-сцена не запустилась на этом устройстве. Формулы и расчёты на панели работают.'}
+
+function init(){
+const A=window.APP,S=A.S,G=A.G,nf=A.nf;
+const view=document.getElementById('view'),stageEl=document.getElementById('stage'),hud=document.getElementById('hud'),stampEl=document.getElementById('stamp');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const C=(r,g,b)=>new THREE.Color(r,g,b);
+const rad=d=>d*Math.PI/180;
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const damp=(k,dt)=>1-Math.exp(-k*dt);
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const rs=()=>Math.random()*2-1;
+
+/* renderer, camera, post */
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(new THREE.Color('#d39a72'),1400,9500);
+const camera=new THREE.PerspectiveCamera(45,1.6,.3,30000);
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(512,512),.6,.45,.88);
+composer.addPass(bloom);composer.addPass(new OutputPass());
+
+/* sky and light */
+const SUN=V(-.62,.27,-.74).normalize();
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(20000,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
+  uniforms:{top:{value:new THREE.Color('#2c3752')},mid:{value:new THREE.Color('#c5865f')},bot:{value:new THREE.Color('#e7b487')},sun:{value:SUN}},
+  vertexShader:'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'uniform vec3 top,mid,bot,sun;varying vec3 vP;void main(){float h=vP.y;vec3 c=mix(bot,mid,smoothstep(-.02,.12,h));c=mix(c,top,smoothstep(.1,.65,h));float s=max(dot(vP,sun),0.);c+=vec3(1.,.78,.5)*pow(s,400.)*6.+vec3(1.,.6,.35)*pow(s,10.)*.45;gl_FragColor=vec4(c,1.);}'})));
+scene.add(new THREE.HemisphereLight('#a8bbd8','#4b3d2a',1.15));
+const sun=new THREE.DirectionalLight('#ffd0a0',3.2);
+sun.target.position.set(0,0,-17);sun.position.copy(SUN).multiplyScalar(400).add(sun.target.position);
+sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:50,far:900});
+sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;
+scene.add(sun,sun.target);
+
+/* textures */
+function radTex(stops,size=128){const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');const gr=g.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);stops.forEach(([o,col])=>gr.addColorStop(o,col));g.fillStyle=gr;g.fillRect(0,0,size,size);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
+const texFlash=radTex([[0,'rgba(255,255,240,1)'],[.25,'rgba(255,200,110,.9)'],[.6,'rgba(255,100,40,.25)'],[1,'rgba(255,60,20,0)']]);
+const texSmoke=radTex([[0,'rgba(220,210,195,.8)'],[.5,'rgba(170,160,145,.38)'],[1,'rgba(120,110,100,0)']]);
+const texDot=radTex([[0,'rgba(255,255,255,1)'],[.35,'rgba(255,230,170,.85)'],[1,'rgba(255,160,60,0)']],64);
+const speck=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#d8d8d8';g.fillRect(0,0,256,256);for(let i=0;i<4200;i++){const v=150+Math.floor(rnd()*105);g.fillStyle=`rgb(${v},${v},${v-8})`;g.fillRect(rnd()*256,rnd()*256,1+rnd()*2.5,1+rnd()*2.5)}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t})();
+
+/* labels */
+const labels=[];
+function drawLabel(s){const u=s.userData,c=document.createElement('canvas'),g=c.getContext('2d'),font=`600 ${u.size}px "Golos Text", system-ui, sans-serif`;g.font=font;const w=Math.ceil(g.measureText(u.text).width+u.size*.9),h=Math.round(u.size*1.55);c.width=w;c.height=h;g.font=font;if(u.bg){g.fillStyle=u.bg;g.beginPath();if(g.roundRect)g.roundRect(0,0,w,h,h*.28);else g.rect(0,0,w,h);g.fill()}g.fillStyle=u.color;g.textBaseline='middle';g.fillText(u.text,u.size*.45,h/2+u.size*.04);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;if(s.material.map)s.material.map.dispose();s.material.map=t;s.material.needsUpdate=true;u.aspect=w/h;s.scale.set(u.h*u.aspect,u.h,1)}
+function label(text,h,o={}){const s=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,fog:false,depthTest:o.over?false:true}));s.userData={text,h,size:o.size||56,color:o.color||'#efe7d2',bg:o.bg===undefined?'rgba(18,22,14,.8)':o.bg};s.renderOrder=o.over?20:10;drawLabel(s);labels.push(s);return s}
+function setLabel(s,text,h){if(h!==undefined)s.userData.h=h;if(text!==s.userData.text){s.userData.text=text;drawLabel(s)}else s.scale.set(s.userData.h*s.userData.aspect,s.userData.h,1)}
+if(document.fonts)document.fonts.ready.then(()=>labels.forEach(drawLabel));
+
+/* terrain */
+function hAt(x,z){const dx=Math.max(0,-150-x,x-3200),dz=Math.max(0,Math.abs(z)-90);const f=Math.min(1,Math.hypot(dx,dz)/600),fs=f*f*(3-2*f);return fs*(Math.sin(x*.004)*Math.cos(z*.005)*70+Math.sin(x*.011+z*.007)*25+Math.sin(z*.02+x*.003)*9+55)}
+{
+  const g=new THREE.PlaneGeometry(20000,20000,260,260);g.rotateX(-Math.PI/2);
+  const p=g.attributes.position,n=p.count,col=new Float32Array(n*3);
+  const cA=new THREE.Color('#5a6531'),cB=new THREE.Color('#948454'),cC=new THREE.Color('#3c4625'),c=new THREE.Color();
+  for(let i=0;i<n;i++){const x=p.getX(i),z=p.getZ(i),h=hAt(x,z);p.setY(i,h);const nz=.5+.5*Math.sin(x*.03+Math.sin(z*.021)*2.5)*Math.cos(z*.017+x*.004);c.copy(cA).lerp(cB,nz*.65).lerp(cC,Math.min(1,h/60)*.55);col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b}
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();
+  const mt=speck.clone();mt.repeat.set(2500,2500);mt.needsUpdate=true;
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,map:mt,roughness:1,metalness:0}));m.receiveShadow=true;scene.add(m);
+  const lt=speck.clone();lt.repeat.set(420,1.4);lt.needsUpdate=true;
+  const lane=new THREE.Mesh(new THREE.PlaneGeometry(3400,11),new THREE.MeshStandardMaterial({color:'#a8946a',map:lt,roughness:1}));lane.rotation.x=-Math.PI/2;lane.position.set(1680,.05,0);lane.receiveShadow=true;scene.add(lane);
+}
+{
+  const R=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:'#7c725e',roughness:1,flatShading:true}),300);
+  const B=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:'#47532a',roughness:1,flatShading:true}),380);
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sc=V(),ps=V();
+  const ok=(x,z)=>!((Math.abs(z)<13&&x>-30)||(x>-25&&x<25&&z>-64&&z<-3)||(x>-80&&x<80&&z>16&&z<48)||Math.hypot(x,z)<18);
+  const place=(M,cnt,a,b,flat)=>{let i=0,guard=0;while(i<cnt&&guard++<30000){const near=rnd()<.55;const x=near?-140+rnd()*380:-300+rnd()*3300,z=near?rnd()*260-130:rnd()*600-300;if(!ok(x,z))continue;const s=a+rnd()*(b-a);sc.set(s*(.8+rnd()*.5),s*flat*(.7+rnd()*.5),s*(.8+rnd()*.5));e.set(rnd()*.5,rnd()*6.28,rnd()*.5);q.setFromEuler(e);ps.set(x,hAt(x,z)+s*flat*.3,z);m4.compose(ps,q,sc);M.setMatrixAt(i++,m4)}M.count=i;M.castShadow=M.receiveShadow=true;scene.add(M)};
+  place(R,300,.3,1.7,.7);place(B,380,.8,2.8,.55);
+}
+
+/* tanks */
+const mMetal=new THREE.MeshStandardMaterial({color:'#2b2b27',roughness:.5,metalness:.7});
+const wheelG=new THREE.CylinderGeometry(.38,.38,.2,16),sprG=new THREE.CylinderGeometry(.45,.45,.22,12);
+function makeTank(hullHex,darkHex){
+  const g=new THREE.Group();
+  const mHull=new THREE.MeshStandardMaterial({color:hullHex,roughness:.72,metalness:.25}),mDark=new THREE.MeshStandardMaterial({color:darkHex,roughness:.9,metalness:.15});
+  const sh=new THREE.Shape();[[-3.3,.6],[3.0,.6],[3.5,1.15],[2.5,1.75],[-3.2,1.75],[-3.45,1.15]].forEach(([x,y],i)=>i?sh.lineTo(x,y):sh.moveTo(x,y));
+  const hg=new THREE.ExtrudeGeometry(sh,{depth:2.5,bevelEnabled:true,bevelSize:.08,bevelThickness:.08,bevelSegments:1});hg.translate(0,0,-1.25);
+  g.add(new THREE.Mesh(hg,mHull));
+  for(const s of [-1,1]){
+    const tr=new THREE.Mesh(new THREE.BoxGeometry(7,.95,.78),mDark);tr.position.set(0,.5,s*1.55);g.add(tr);
+    for(let k=0;k<6;k++){const w=new THREE.Mesh(wheelG,mMetal);w.rotation.x=Math.PI/2;w.position.set(-2.6+k*1.04,.45,s*1.97);g.add(w)}
+    for(const x of [-3.35,3.35]){const w=new THREE.Mesh(sprG,mMetal);w.rotation.x=Math.PI/2;w.position.set(x,.72,s*1.97);g.add(w)}
+    const fe=new THREE.Mesh(new THREE.BoxGeometry(7.3,.08,1),mHull);fe.position.set(0,1.04,s*1.55);g.add(fe);
+    const box=new THREE.Mesh(new THREE.BoxGeometry(1.6,.45,.55),mDark);box.position.set(-1.6,1.3,s*1.6);g.add(box);
+  }
+  const tur=new THREE.Group();tur.position.set(-.2,1.75,0);g.add(tur);
+  const tb=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.45,.9,8),mHull);tb.position.y=.45;tb.rotation.y=Math.PI/8;tur.add(tb);
+  const bu=new THREE.Mesh(new THREE.BoxGeometry(1.3,.7,2),mHull);bu.position.set(-1.5,.42,0);tur.add(bu);
+  const cu=new THREE.Mesh(new THREE.CylinderGeometry(.35,.38,.35,12),mDark);cu.position.set(-.4,1.05,.55);tur.add(cu);
+  const an=new THREE.Mesh(new THREE.CylinderGeometry(.015,.02,2.6,4),mMetal);an.position.set(-1.9,2,-.6);tur.add(an);
+  const gp=new THREE.Group();gp.position.set(1.2,.5,0);tur.add(gp);
+  const ma=new THREE.Mesh(new THREE.BoxGeometry(.7,.75,1),mHull);ma.position.x=.2;gp.add(ma);
+  const tube=new THREE.Group();gp.add(tube);
+  const br=new THREE.Mesh(new THREE.CylinderGeometry(.12,.15,5,14),mMetal);br.rotation.z=-Math.PI/2;br.position.x=3;tube.add(br);
+  const mb=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.5,12),mMetal);mb.rotation.z=-Math.PI/2;mb.position.x=5.6;tube.add(mb);
+  const muzzle=new THREE.Object3D();muzzle.position.x=5.9;tube.add(muzzle);
+  g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+  return{g,tur,gp,tube,muzzle};
+}
+const tank=makeTank('#5f6b37','#2c3020');scene.add(tank.g);
+const enemy=makeTank('#6a6d6e','#2b2e30');enemy.g.rotation.y=Math.PI;scene.add(enemy.g);
+const P0=V(1,2.25,0);
+
+/* range markers and target */
+for(let d=200;d<=2600;d+=200){
+  const x=P0.x+d,h=Math.max(4,d*.028);
+  const post=new THREE.Mesh(new THREE.BoxGeometry(.6,6,.6),new THREE.MeshStandardMaterial({color:'#d8cfb6',roughness:.8}));post.position.set(x,3,-14);post.castShadow=true;scene.add(post);
+  const l=label(nf(d)+' м',h);l.position.set(x,6+h*.75,-14);scene.add(l);
+}
+const ringMat=new THREE.MeshBasicMaterial({color:C(3,.7,.3),transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false});
+const ring=new THREE.Mesh(new THREE.RingGeometry(9,10.5,64),ringMat);ring.rotation.x=-Math.PI/2;scene.add(ring);
+const beam=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,80,10,1,true),new THREE.MeshBasicMaterial({color:C(1.6,.35,.15),transparent:true,opacity:.35,blending:THREE.AdditiveBlending,depthWrite:false}));scene.add(beam);
+const tgtL=label('цель',10,{color:'#ffd9cf',bg:'rgba(120,28,12,.82)'});scene.add(tgtL);
+
+/* lines */
+const lineMats=[];
+function mkLine(col,width,dashed=false,opacity=1){const mat=new LineMaterial({color:col,linewidth:width,dashed,dashSize:3,gapSize:2,transparent:true,opacity,depthWrite:false});lineMats.push(mat);const geo=new LineGeometry();geo.setPositions([0,0,0,0,0,1]);const l=new Line2(geo,mat);l.frustumCulled=false;scene.add(l);return l}
+function setLine(l,pts){const a=[];pts.forEach(p=>a.push(p.x,p.y,p.z));if(a.length<6)a.push(a[0],a[1],a[2]);l.geometry.setPositions(a);if(l.material.dashed)l.computeLineDistances()}
+const pred=mkLine(C(.55,1.15,1.7),2.5,true,.9);
+const trail=mkLine(C(3.2,.9,.35),3.5);trail.visible=false;
+const beads=new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:C(3.4,1,.4)}),3000);beads.count=0;beads.frustumCulled=false;beads.visible=false;scene.add(beads);
+function mkMark(col,txtCol,bg){const g=new THREE.Group();const p=new THREE.Mesh(new THREE.CylinderGeometry(.9,.9,1,10),new THREE.MeshBasicMaterial({color:col}));p.position.y=.5;g.add(p);const l=label('',10,{color:txtCol,bg});g.add(l);g.userData={p,l};scene.add(g);return g}
+function setMark(m,x,z,h,text){m.position.set(x,0,z);m.userData.p.scale.y=h;setLabel(m.userData.l,text,Math.max(6,h*.42));m.userData.l.position.y=h+m.userData.l.userData.h*.8}
+const fMark=mkMark(C(.6,1.3,2),'#dff0f8','rgba(16,46,62,.85)');
+const gMark=mkMark(C(3,.8,.3),'#ffd9cf','rgba(120,28,12,.85)');gMark.visible=false;
+
+/* shells */
+const mBrass=new THREE.MeshStandardMaterial({color:'#c79d4c',metalness:.9,roughness:.3}),mNose=new THREE.MeshStandardMaterial({color:'#3b3d3a',metalness:.7,roughness:.4}),mBand=new THREE.MeshStandardMaterial({color:'#b8653a',metalness:.9,roughness:.35});
+function makeShell(){const g=new THREE.Group();const b=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,2.2,24),mBrass);b.rotation.z=-Math.PI/2;g.add(b);const n=new THREE.Mesh(new THREE.CylinderGeometry(.04,.5,1.3,24),mNose);n.rotation.z=-Math.PI/2;n.position.x=1.75;g.add(n);const r=new THREE.Mesh(new THREE.CylinderGeometry(.54,.54,.22,24),mBand);r.rotation.z=-Math.PI/2;r.position.x=-.6;g.add(r);return g}
+function glow(col,s){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:texFlash,color:col,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));sp.scale.set(s,s,1);return sp}
+const shell=makeShell();shell.scale.setScalar(.38);shell.add(glow(C(5,1.5,.5),9));shell.visible=false;scene.add(shell);
+const shell2=makeShell();shell2.scale.setScalar(.3);shell2.add(glow(C(4,1.3,.4),5));shell2.visible=false;scene.add(shell2);
+
+/* particles */
+const puffs=[];
+function puff(p,o={}){let sp=puffs.find(q=>!q.userData.alive);if(!sp){if(puffs.length>=140){sp=puffs[0]}else{sp=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false}));scene.add(sp);puffs.push(sp)}}
+  const m=sp.material;m.map=o.tex||texSmoke;m.blending=o.add?THREE.AdditiveBlending:THREE.NormalBlending;m.color.copy(o.col||new THREE.Color(1,1,1));m.rotation=Math.random()*6.28;m.needsUpdate=true;
+  sp.position.copy(p);sp.visible=true;sp.userData={alive:true,t:0,life:o.life||1.5,s0:o.s0||1,s1:o.s1||4,vel:(o.vel||V()).clone(),op:o.op===undefined?1:o.op,rise:o.rise||0};sp.scale.setScalar(sp.userData.s0)}
+function updPuffs(dt){for(const sp of puffs){const u=sp.userData;if(!u.alive)continue;u.t+=dt;const k=u.t/u.life;if(k>=1){u.alive=false;sp.visible=false;continue}sp.position.addScaledVector(u.vel,dt);u.vel.multiplyScalar(Math.exp(-1.4*dt));u.vel.y+=u.rise*dt;sp.scale.setScalar(u.s0+(u.s1-u.s0)*(1-(1-k)**2));sp.material.opacity=u.op*(1-k)*(k<.08?k/.08:1)}}
+function makeSparks(N,size,col){const geo=new THREE.BufferGeometry(),pos=new Float32Array(N*3).fill(-9999);geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const pts=new THREE.Points(geo,new THREE.PointsMaterial({size,map:texDot,color:col,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));pts.frustumCulled=false;scene.add(pts);const vel=new Float32Array(N*3),life=new Float32Array(N);let head=0,gr=1;
+  return{emit(p,n,spd,dir=null,spread=1,g=1){gr=g;for(let i=0;i<n;i++){const j=head++%N;const d=V(rs(),rs(),rs()).normalize();if(dir)d.multiplyScalar(spread).add(dir).normalize();else d.y=Math.abs(d.y)+.2;d.normalize();const s=spd*(.3+Math.random()*.7);pos.set([p.x,p.y,p.z],j*3);vel.set([d.x*s,d.y*s,d.z*s],j*3);life[j]=.5+Math.random()*1.1}},
+    upd(dt){for(let j=0;j<N;j++){if(life[j]<=0)continue;life[j]-=dt;if(life[j]<=0){pos[j*3+1]=-9999;continue}vel[j*3+1]-=9.8*gr*dt;pos[j*3]+=vel[j*3]*dt;pos[j*3+1]+=vel[j*3+1]*dt;pos[j*3+2]+=vel[j*3+2]*dt;if(pos[j*3+1]<.05){pos[j*3+1]=.05;vel[j*3+1]*=-.3;vel[j*3]*=.6;vel[j*3+2]*=.6}}geo.attributes.position.needsUpdate=true}}}
+const sparkBig=makeSparks(500,2.4,C(3,1.6,.6)),sparkSm=makeSparks(500,.32,C(4,2.4,1));
+const shock=new THREE.Mesh(new THREE.RingGeometry(.85,1,64),new THREE.MeshBasicMaterial({color:C(2.2,1.5,.9),transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));shock.rotation.x=-Math.PI/2;shock.userData.t=9;scene.add(shock);
+const boomL=new THREE.PointLight('#ffad66',0,700,1.6);scene.add(boomL);
+const flashL=new THREE.PointLight('#ffb070',0,90,2);scene.add(flashL);
+const emitters=[];
+
+/* armour range */
+const XL=-.2,YL=2.25,ZF=-35,MZ=-7.1;
+const plateG=new THREE.Group();scene.add(plateG);
+const plateMat=new THREE.MeshStandardMaterial({color:'#80837a',roughness:.4,metalness:.85,transparent:true,opacity:1});
+const plateM=new THREE.Mesh(new THREE.BoxGeometry(10,4.5,1),plateMat);plateM.castShadow=plateM.receiveShadow=true;plateG.add(plateM);
+const edges=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(10,4.5,1)),new THREE.LineBasicMaterial({color:C(.7,1.2,1.6),transparent:true,opacity:.8}));plateM.add(edges);
+const axle=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,6.2,12),mMetal);axle.position.y=.3;plateG.add(axle);
+const base=new THREE.Mesh(new THREE.CylinderGeometry(1.7,1.9,.3,24),mMetal);base.position.set(XL,.15,ZF-.6);base.receiveShadow=true;scene.add(base);
+const armH=new THREE.Group();scene.add(armH);
+const rodMat=c=>new THREE.MeshBasicMaterial({color:c,depthTest:false,transparent:true});
+const rod=(r,c)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,1,12),rodMat(c));m.renderOrder=15;armH.add(m);return m};
+const rRed=rod(.09,C(3,.8,.3)),rBlue=rod(.09,C(.6,1.3,2)),rBack=rod(.035,C(1,1,.9));
+function placeRod(m,a,b){const d=b.clone().sub(a),L=d.length();if(L<1e-4){m.visible=false;return}m.visible=true;m.position.copy(a).addScaledVector(d,.5);m.scale.set(1,L,1);m.quaternion.setFromUnitVectors(V(0,1,0),d.divideScalar(L))}
+const arcO=mkLine(C(.6,1.3,2),3),arcI=mkLine(C(3,.8,.3),2.5),nrm=mkLine(C(.6,1.3,2),2,true),inc=mkLine(C(3,.8,.3),2,true,.7);
+[arcO,arcI,nrm,inc].forEach(l=>{scene.remove(l);armH.add(l)});
+const thL=label('θ',1.2,{over:true,color:'#dff0f8',bg:'rgba(16,46,62,.88)'}),dL=label('d',1.1,{over:true,color:'#dff0f8',bg:'rgba(16,46,62,.88)'}),eL=label('d эф',1.1,{over:true,color:'#ffd9cf',bg:'rgba(120,28,12,.88)'});
+armH.add(thL,dL,eL);
+let thCur=S.th,dCur=S.d,armDirty=true;
+const holes=[];
+function updArmor(){
+  const th=rad(thCur),T=Math.max(.05,dCur*.008),n=V(Math.sin(th),0,Math.cos(th)),E=V(XL,YL,ZF);
+  plateG.rotation.y=th;plateM.scale.z=T;plateG.position.set(XL-n.x*T/2,YL,ZF-n.z*T/2);
+  const ric=thCur>70.5;
+  const pe=E.clone().add(V(0,0,-T/Math.cos(th))),te=E.clone().addScaledVector(n,-T);
+  placeRod(rBlue,E,te);if(ric){rRed.visible=rBack.visible=false}else{placeRod(rRed,E,pe);placeRod(rBack,te,pe)}
+  const R=2.6,ao=[],ai=[];for(let i=0;i<=24;i++){const f=th*i/24;ao.push(E.clone().add(V(Math.sin(f)*R,0,Math.cos(f)*R)));ai.push(E.clone().add(V(-Math.sin(f),0,-Math.cos(f)).multiplyScalar(Math.min(.9,T*.55))))}
+  setLine(arcO,ao);setLine(arcI,ai);arcI.visible=!ric&&thCur>2;
+  setLine(nrm,[E,E.clone().addScaledVector(n,4.4)]);setLine(inc,[V(XL,YL,MZ),E]);
+  const half=th/2;thL.position.copy(E).add(V(Math.sin(half)*(R+1.1),.55,Math.cos(half)*(R+1.1)));setLabel(thL,`θ = ${Math.round(thCur)}°`);
+  dL.position.copy(E.clone().lerp(te,.5)).add(V(.4,1.25,0));setLabel(dL,`d = ${nf(dCur)} мм`);
+  eL.position.copy(E.clone().lerp(ric?E:pe,.5)).add(V(-.4,-1.25,0));eL.visible=!ric;
+  setLabel(eL,ric?'':`d/cos θ = ${nf(dCur/Math.cos(th))} мм`);
+}
+function addHole(p,n,hot){const d=new THREE.Mesh(new THREE.CircleGeometry(.3,24),new THREE.MeshBasicMaterial({color:hot?C(4,1.6,.4):C(3,1.2,.3),transparent:true,depthWrite:false,side:THREE.DoubleSide}));d.position.copy(p).addScaledVector(n,.03);d.lookAt(p.clone().add(n));scene.add(d);plateG.attach(d);d.userData.t=0;holes.push(d)}
+function clearHoles(){holes.forEach(h=>{h.parent&&h.parent.remove(h);h.geometry.dispose();h.material.dispose()});holes.length=0}
+
+/* energy run */
+const enG=new THREE.Group();scene.add(enG);
+const eA=makeShell(),eB=makeShell();eA.position.set(-30,3,30);eB.position.set(-30,3,35);
+const gA=glow(C(4,1.1,.4),1),gB=glow(C(.7,1.6,2.6),1);enG.add(eA,eB,gA,gB);
+for(const [z,c] of [[30,C(1.6,.4,.15)],[35,C(.3,.7,1.1)]]){const s=new THREE.Mesh(new THREE.PlaneGeometry(90,.35),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.6,depthWrite:false}));s.rotation.x=-Math.PI/2;s.position.set(0,.06,z);enG.add(s)}
+const eLA=label('',1.1,{color:'#ffd9cf',bg:'rgba(120,28,12,.85)'}),eLB=label('',1.1,{color:'#dff0f8',bg:'rgba(16,46,62,.85)'});eLA.position.set(0,5.3,30);eLB.position.set(0,6.9,35);enG.add(eLA,eLB);
+let exA=-30,exB=-30;
+
+/* params */
+function updParams(){
+  const b=A.ball(),a=rad(S.a);
+  enemy.g.position.set(P0.x+S.D,0,0);ring.position.set(P0.x+S.D,.2,0);beam.position.set(P0.x+S.D,40,0);
+  const th=Math.max(7,S.D*.03);setLabel(tgtL,`цель · ${nf(S.D)} м`,th);tgtL.position.set(P0.x+S.D,12+th,0);
+  const pts=[];for(let i=0;i<=160;i++){const t=b.T*i/160;pts.push(V(P0.x+S.v*Math.cos(a)*t,P0.y+S.v*Math.sin(a)*t-G*t*t/2,0))}
+  setLine(pred,pts);pred.material.dashSize=Math.max(1.5,b.L/110);pred.material.gapSize=pred.material.dashSize*.7;
+  setMark(fMark,P0.x+b.L,-4,Math.max(28,b.L*.05),`формула: ${nf(b.L)} м`);
+  const E=A.energy();setLabel(eLA,`v = ${nf(S.ve)} м/с · ${nf(E/1e6,2)} МДж`);setLabel(eLB,`v/2 = ${nf(S.ve/2)} м/с · ${nf(E/4e6,2)} МДж (÷4)`);
+  clearHoles();
+  dCur=S.d;armDirty=true;
+}
+
+/* camera */
+const cam={p:V(7.5,1,6.5),l:V(0,1.6,0),tr:null};
+let override=null,shake=0,tsG=1,clock=0;
+const shots={
+  0:t=>({p:V(Math.cos(t*.12+.6)*17,4.4+Math.sin(t*.25)*.8,Math.sin(t*.12+.6)*17),l:V(0,2,0),k:2}),
+  1:()=>({p:V(P0.x-17,7.5,9.5),l:V(P0.x+230,4,-3),k:2.5}),
+  2:()=>({p:V(XL+7.5,YL+14,ZF+12),l:V(XL,YL,ZF-.5),k:2.5}),
+  3:t=>({p:V(Math.sin(t*.15)*7,4.6,15),l:V(0,3,31),k:2}),
+  4:t=>({p:V(P0.x-150+Math.sin(t*.05)*30,150,290),l:V(P0.x+460,0,-30),k:1.5}),
+};
+const desired=t=>(override||shots[S.ch])(t);
+function trans(dur=2.4,lift){const d=desired(clock);if(reduced){cam.tr=null;cam.p.copy(d.p);cam.l.copy(d.l);return}const dist=cam.p.distanceTo(d.p);cam.tr={t:0,dur,p0:cam.p.clone(),l0:cam.l.clone(),lift:lift===undefined?Math.min(dist*.25,400):lift}}
+function camUpd(dt){const d=desired(clock);if(cam.tr){const tr=cam.tr;tr.t+=dt;const u=ease(Math.min(1,tr.t/tr.dur));const mid=tr.p0.clone().lerp(d.p,.5);mid.y+=tr.lift;const a=tr.p0.clone().lerp(mid,u),b=mid.clone().lerp(d.p,u);cam.p.copy(a.lerp(b,u));cam.l.copy(tr.l0).lerp(d.l,u);if(u>=1)cam.tr=null}else{const k=damp(d.k||2.5,dt);cam.p.lerp(d.p,k);cam.l.lerp(d.l,k)}
+  camera.position.copy(cam.p);if(shake>.001&&!reduced)camera.position.add(V(rs(),rs(),rs()).multiplyScalar(shake));shake*=Math.exp(-6*dt);camera.lookAt(cam.l)}
+let cineT=0;
+function cine(sec){stageEl.classList.add('cine');clearTimeout(cineT);if(sec)cineT=setTimeout(()=>stageEl.classList.remove('cine'),sec*1000)}
+function stamp(txt,kind){stampEl.textContent=txt;stampEl.className='ov '+kind;void stampEl.offsetWidth;stampEl.classList.add('on')}
+
+/* firing */
+let yaw=0,pitch=.05,recoil=0,pending=0,flight=null,shot2=null,enemyJolt=0;
+const flightDir=V(1,0,0);
+function muzzleFX(){
+  const m=tank.muzzle.getWorldPosition(V()),dir=V(1,0,0).applyQuaternion(tank.gp.getWorldQuaternion(new THREE.Quaternion()));
+  puff(m,{tex:texFlash,s0:2.5,s1:8,life:.2,add:true,col:C(5,3,1.4)});
+  for(let i=0;i<8;i++)puff(m.clone().addScaledVector(dir,i*.7),{s0:1.2,s1:7+i,life:2.2+Math.random(),vel:dir.clone().multiplyScalar(5+Math.random()*12).add(V(rs()*2,1+Math.random()*2,rs()*2)),op:.7,rise:.6});
+  for(let i=0;i<16;i++){const a=i/16*6.283;puff(V(Math.cos(a)*4,.7,Math.sin(a)*4),{s0:1.5,s1:6,life:1.8,vel:V(Math.cos(a)*10,.8,Math.sin(a)*10),op:.45,col:new THREE.Color('#bba57c')})}
+  flashL.position.copy(m);flashL.intensity=300;sparkSm.emit(m,25,25,dir,.3,.3);shake=.35;recoil=1;
+}
+function buildPath(){
+  const a=rad(S.a),dt=S.dt;let x=0,y=0,vx=S.v*Math.cos(a),vy=S.v*Math.sin(a),cross=null,hit=false;const pts=[P0.clone()];
+  for(let i=0;i<200000;i++){const px=x,py=y;vy-=G*dt;x+=vx*dt;y+=vy*dt;
+    if(cross===null&&vy<0&&y<=0){const f=py/(py-y);cross=px+(x-px)*f;hit=Math.abs(cross-S.D)<=4;if(hit){pts.push(V(P0.x+cross,P0.y,0));break}}
+    if(P0.y+y<=0){const f=(P0.y+py)/(py-y);pts.push(V(P0.x+px+(x-px)*f,0,0));break}
+    pts.push(V(P0.x+x,P0.y+y,0))}
+  return{pts,cross:cross===null?x:cross,hit};
+}
+function fire1(){
+  const {pts,cross,hit}=buildPath();
+  flight={pts,cross,hit,dt:S.dt,tau:0,k:0,n:pts.length,state:'fly',hold:0,follow:false,wide:false,a:rad(S.a),v:S.v};
+  setLine(trail,pts);trail.geometry.instanceCount=0;trail.visible=true;
+  const r=.5+S.dt*40,m4=new THREE.Matrix4(),cnt=Math.min(pts.length,3000);for(let i=0;i<cnt;i++){m4.makeScale(r,r,r).setPosition(pts[i]);beads.setMatrixAt(i,m4)}beads.instanceMatrix.needsUpdate=true;beads.count=0;beads.visible=true;
+  gMark.visible=false;gMark.userData.has=false;muzzleFX();shell.visible=false;override=null;trans(.6,1);cine(0);
+}
+const followShot=()=>{const p=shell.position;return{p:V(p.x-26,p.y+7,p.z+31),l:V(p.x+flightDir.x*30,p.y+flightDir.y*30,0),k:9}};
+function wideShot(){const b=A.ball(),span=Math.max(S.D,b.L,flight?flight.pts[flight.n-1].x-P0.x:0)+90,H=b.H;const hf=2*Math.atan(Math.tan(rad(22.5))*camera.aspect);const dist=Math.max(span*.56/Math.tan(hf/2),(H+70)*.7/Math.tan(rad(22.5)));const cx=P0.x+span/2-25;return{p:V(cx-dist*.12,H*.45+dist*.1,dist),l:V(cx,H*.42,0),k:2}}
+function explode(p,big){const s=big?1.3:1;puff(p,{tex:texFlash,s0:8*s,s1:42*s,life:.5,add:true,col:C(6,3.2,1.3)});sparkBig.emit(p,180,60*s);
+  for(let i=0;i<14;i++)puff(V(p.x+rs()*7,Math.max(1,p.y+rs()*3),p.z+rs()*7),{s0:7,s1:30+Math.random()*16,life:3.2+Math.random()*2,vel:V(rs()*9,5+Math.random()*7,rs()*9),op:.8,rise:1.2,col:new THREE.Color('#5d554c')});
+  for(let i=0;i<18;i++){const a=i/18*6.283;puff(V(p.x+Math.cos(a)*5,1.2,p.z+Math.sin(a)*5),{s0:4,s1:16,life:2.4,vel:V(Math.cos(a)*24,1.5,Math.sin(a)*24),op:.55,col:new THREE.Color('#b8a27a')})}
+  shock.position.set(p.x,.4,p.z);shock.userData.t=0;boomL.position.copy(p).add(V(0,6,0));boomL.intensity=2e4;tsG=.3;if(camera.position.distanceTo(p)<300)shake=.5}
+function impact1(){
+  const f=flight,p=f.pts[f.n-1];explode(p,f.hit);shell.visible=false;f.state='hold';f.hold=0;
+  const cp=cam.p.clone();override=()=>({p:cp,l:p,k:3});
+  setMark(gMark,P0.x+f.cross,4,Math.max(22,f.cross*.04),`игра: ${nf(f.cross)} м`);gMark.visible=S.ch===1||S.ch===4;gMark.userData.has=true;
+  if(f.hit){emitters.push({p:V(P0.x+S.D,3,0),until:clock+7,acc:0});enemyJolt=1}
+  const diff=f.cross-S.D;stamp(f.hit?'Попадание':(diff<0?'Недолёт':'Перелёт'),f.hit?'hit':'miss');
+  document.dispatchEvent(new CustomEvent('app:landed',{detail:{x:f.cross,hit:f.hit}}));
+}
+function fire2(){clearHoles();shot2={z:MZ,state:'in',res:A.armor(),vel:V(),t:0};shell2.visible=true;shell2.position.set(XL,YL,MZ);shell2.quaternion.setFromUnitVectors(V(1,0,0),V(0,0,-1));muzzleFX();cine(4.5)}
+function impact2(){
+  const s=shot2,r=s.res,th=rad(S.th),T=Math.max(.05,S.d*.008),n=V(Math.sin(th),0,Math.cos(th)),E=V(XL,YL,ZF);tsG=.22;shake=.12;
+  puff(E,{tex:texFlash,s0:.8,s1:4,life:.3,add:true,col:C(5,2.6,1.2)});
+  if(r.ric){s.state='ric';s.vel.set(Math.sin(2*th),.18,Math.cos(2*th)).normalize().multiplyScalar(30);sparkSm.emit(E,90,16,s.vel.clone().normalize(),.7,.5);stamp('Рикошет','ric')}
+  else if(r.pen){s.state='pen';s.vel.set(0,0,-30);addHole(E,n,true);const X=E.clone().add(V(0,0,-T/Math.cos(th)));addHole(X,n.clone().negate(),true);sparkSm.emit(X,120,18,V(0,0,-1),.6,.5);sparkSm.emit(E,40,8,n,.9,.5);stamp('Пробитие','pen')}
+  else{s.state='fall';s.vel.copy(n).multiplyScalar(3).add(V(0,2.5,0));addHole(E,n,false);sparkSm.emit(E,100,12,n,1,.5);stamp('Не пробил','non')}
+}
+document.addEventListener('app:fire1',()=>{if(S.ch===1||S.ch===4)pending=1});
+document.addEventListener('app:fire2',()=>{if(S.ch===2)pending=2});
+document.addEventListener('app:params',updParams);
+function vis(){const c=S.ch,bal=c===1||c===4;pred.visible=bal;fMark.visible=bal;trail.visible=bal&&!!flight;beads.visible=bal&&!!flight;gMark.visible=bal&&!!gMark.userData.has;armH.visible=c===2;edges.visible=c===2;enG.visible=c===3}
+document.addEventListener('app:chapter',()=>{override=null;if(flight&&flight.state==='fly'){flight.state='done';shell.visible=false}if(flight&&flight.state==='hold')flight.state='done';shot2=null;shell2.visible=false;pending=0;cine(2.9);trans(2.6);vis()});
+
+/* hud */
+let hudTxt='';
+function hudUpd(){let t='';const c=S.ch;
+  if(c===1){if(flight&&flight.state==='fly'){const tt=flight.k*flight.dt,p=flight.pts[flight.k];t=`t = ${nf(tt,1)} с · x = ${nf(p.x-P0.x)} м · y = ${nf(Math.max(0,p.y-P0.y))} м`}else t=`α = ${nf(S.a,1)}° · v₀ = ${nf(S.v)} м/с · цель ${nf(S.D)} м · Δt = 1/${Math.round(1/S.dt)} с`}
+  else if(c===2){const r=A.armor();t=`θ = ${nf(S.th)}° · d = ${nf(S.d)} мм · `+(r.ric?'рикошет':`dэф = ${nf(r.eff)} мм`)}
+  else if(c===3){const E=A.energy();t=`E = ${nf(E/1e6,2)} МДж · при v/2: ${nf(E/4e6,2)} МДж`}
+  if(t!==hudTxt){hudTxt=t;hud.textContent=t}}
+
+/* resize */
+function size(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();lineMats.forEach(m=>m.resolution.set(w,h))}
+const roView=new ResizeObserver(size);roView.observe(view);size();
+
+/* loop */
+updParams();updArmor();vis();
+const q0=new THREE.Quaternion();
+let last=performance.now(),first=true;
+cine(5);trans(reduced?.01:5,3);
+function loop(now){
+  const dtR=Math.min(.05,(now-last)/1000);last=now;clock+=dtR;
+  tsG+=(1-tsG)*damp(1.5,dtR);const dt=dtR*tsG;
+  // aim
+  let ty=0,tp=.05;const c=S.ch;
+  if(c===0){ty=Math.sin(clock*.35)*.5;tp=.06+Math.sin(clock*.5)*.04}else if(c===1||c===4){tp=rad(S.a)}else if(c===2){ty=Math.PI/2;tp=0}else{ty=-.45;tp=.04}
+  yaw+=(ty-yaw)*damp(5,dtR);pitch+=(tp-pitch)*damp(5,dtR);
+  const thAim=Math.abs(thCur-S.th)<.05;
+  if(pending&&Math.abs(ty-yaw)<.004&&Math.abs(tp-pitch)<.003&&(pending===1||thAim)){yaw=ty;pitch=tp;tank.tur.rotation.y=yaw;tank.gp.rotation.z=pitch;tank.g.updateMatrixWorld(true);const p=pending;pending=0;p===1?fire1():fire2()}
+  tank.tur.rotation.y=yaw;tank.gp.rotation.z=pitch;
+  recoil*=Math.exp(-4.5*dtR);tank.tube.position.x=-.75*recoil;
+  const ax=V(Math.sin(yaw),0,Math.cos(yaw));tank.g.quaternion.copy(q0.setFromAxisAngle(ax,.035*recoil*Math.sin(clock*22)));
+  // armour plate
+  if(Math.abs(thCur-S.th)>.01||armDirty){thCur+=(S.th-thCur)*damp(4,dtR);if(Math.abs(thCur-S.th)<.01)thCur=S.th;armDirty=false;updArmor()}
+  plateMat.opacity+=((c===2?.5:1)-plateMat.opacity)*damp(4,dtR);
+  // flight
+  if(flight){const f=flight;
+    if(f.state==='fly'){const rem=(f.n-1)*f.dt-f.tau;f.tau+=dt*(rem<1.1?.6:2.4);f.k=Math.min(f.n-1,Math.floor(f.tau/f.dt));const p=f.pts[f.k],nx=f.pts[Math.min(f.n-1,f.k+1)];
+      if(nx.distanceToSquared(p)>1e-6)flightDir.copy(nx).sub(p).normalize();shell.position.copy(p);shell.quaternion.setFromUnitVectors(V(1,0,0),flightDir);
+      shell.visible=p.distanceTo(P0)>6;trail.geometry.instanceCount=Math.max(0,f.k);trail.visible=f.k>0&&(c===1||c===4);beads.count=Math.min(f.k+1,3000);
+      if(f.tau>.25&&!f.follow){f.follow=true;override=followShot;trans(.9,4)}
+      if(f.k>=f.n-1)impact1()}
+    else if(f.state==='hold'){f.hold+=dtR;if(f.hold>1.4&&!f.wide){f.wide=true;override=wideShot;trans(2.6)}if(f.hold>4.4){f.state='done';cine(.01)}}}
+  // armour shot
+  if(shot2){const s=shot2;
+    if(s.state==='in'){const rem=s.z-ZF;s.z-=(rem<6?9:75)*dt;if(s.z<=ZF){s.z=ZF;shell2.position.set(XL,YL,s.z);impact2()}else shell2.position.set(XL,YL,s.z)}
+    else{s.t+=dt;if(s.state==='fall')s.vel.y-=9.8*dt;shell2.position.addScaledVector(s.vel,dt);if(shell2.position.y<.3){shell2.position.y=.3;s.vel.set(0,0,0)}if(s.vel.lengthSq()>.01)shell2.quaternion.setFromUnitVectors(V(1,0,0),s.vel.clone().normalize());if(s.t>2.6){shell2.visible=false;shot2=null}}}
+  for(const h of holes){h.userData.t+=dtR;const k=Math.min(1,h.userData.t/3);h.material.color.setRGB(4*(1-k)+.1*k,1.4*(1-k)+.08*k,.4*(1-k)+.06*k)}
+  // energy
+  if(c===3){const E=A.energy(),vA=S.ve/24;exA+=vA*dt;exB+=vA/2*dt;if(exA>36)exA=-36;if(exB>36)exB=-36;eA.position.x=exA;eB.position.x=exB;eA.rotation.x+=S.ve/45*dt;eB.rotation.x+=S.ve/90*dt;
+    const lA=2+Math.min(14,7*Math.sqrt(E/2.56e6)),lB=2+Math.min(14,7*Math.sqrt(E/4/2.56e6));gA.scale.set(lA,1.1,1);gA.position.set(exA-lA*.42,3,30);gB.scale.set(lB,1.1,1);gB.position.set(exB-lB*.42,3,35)}
+  // effects
+  for(const e of emitters){if(clock>e.until)continue;e.acc+=dt;while(e.acc>.12){e.acc-=.12;puff(e.p.clone().add(V(rs(),0,rs())),{s0:2,s1:14,life:3.5,vel:V(rs()*1.5,6+Math.random()*3,rs()*1.5),op:.7,rise:.5,col:new THREE.Color('#3f3a35')});puff(e.p,{tex:texFlash,s0:1.5,s1:4,life:.4,add:true,col:C(3,1.3,.4),vel:V(0,4,0)})}}
+  enemyJolt*=Math.exp(-3*dtR);enemy.tur.rotation.z=-.18*enemyJolt*Math.cos(clock*14);
+  sparkBig.upd(dt);sparkSm.upd(dt);updPuffs(dt);
+  if(shock.userData.t<1){shock.userData.t+=dt/.9;const k=Math.min(1,shock.userData.t);shock.scale.setScalar(2+k*75);shock.material.opacity=(1-k)*.9}
+  boomL.intensity*=Math.exp(-6*dtR);flashL.intensity*=Math.exp(-14*dtR);
+  ringMat.opacity=.6+.3*Math.sin(clock*3);
+  camUpd(dtR);hudUpd();
+  composer.render(dtR);
+  if(first){first=false;window.__3d=true;document.getElementById('loader').classList.add('gone');setTimeout(()=>document.getElementById('loader').remove(),1300)}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
